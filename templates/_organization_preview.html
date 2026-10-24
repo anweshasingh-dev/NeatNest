@@ -1,0 +1,28 @@
+{% if preview_error %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ preview_error }}</span></p>{% endif %}
+{% if preview and preview.files and plan_id %}
+<details class="organization-preview" id="organization-preview" open>
+    <summary class="secondary-button">{{ icon('folder-open') }}<span>Organize Files</span></summary>
+    <form class="preview-content" action="{{ url_for('organize') }}" method="post" id="organization-form">
+        <input type="hidden" name="plan_id" value="{{ plan_id }}">
+        <h3>Organization preview</h3>
+        <p class="helper">Preview only until you choose Organize Selected. Original filenames are preserved.</p>
+        <div class="organization-toolbar">
+        <div class="preview-summary" role="status" aria-live="polite" aria-atomic="true">
+            <p id="preview-selection-count">{{ preview.files|length }} of {{ preview.files|length }} files selected</p>
+            <p id="preview-folder-summary">{% for category, items in preview.files|groupby('category') %}{{ category }}/: {{ items|length }} {{ 'file' if items|length == 1 else 'files' }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+        </div>
+        <button class="primary-button organize-selected" id="organize-selected" type="submit" aria-describedby="organization-help" data-loading-label="Organizing files...">{{ icon('folder-open') }}<span>Organize Selected</span></button>
+        </div>
+        <p class="helper" id="organization-help">Organize Selected creates the needed category folders and moves your selected files into them. Existing files are never overwritten.</p>
+        <p class="helper preview-root">All destinations are inside: <strong>{{ preview.folder }}</strong></p>
+        <noscript><p class="helper">Enable JavaScript for live selection totals and select all. Individual selection and organization still work.</p></noscript>
+        <label class="preview-select-all" hidden><input type="checkbox" id="preview-select-all" checked> Select all files</label>
+        <div class="file-list"><table class="file-table preview-table" aria-label="Proposed organization inside the scanned folder">
+            <thead><tr><th scope="col">Select</th><th scope="col">Current filename</th><th scope="col">Proposed destination</th></tr></thead>
+            <tbody>{% for file in preview.files %}
+                <tr><td><span class="cell-label" aria-hidden="true">Select</span><input type="checkbox" class="preview-file" name="selected_files" data-category="{{ file.category }}" value="{{ file.name }}" aria-label="Include {{ file.name }}" checked></td><th scope="row"><span class="cell-label" aria-hidden="true">Current filename</span>{{ file.name }}</th><td><span class="cell-label" aria-hidden="true">Destination</span>{{ file.destination }}</td></tr>
+            {% endfor %}</tbody>
+        </table></div>
+    </form>
+</details>
+{% endif %}

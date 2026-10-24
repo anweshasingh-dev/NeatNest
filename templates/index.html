@@ -1,0 +1,116 @@
+{% macro icon(name, extra='') -%}
+<svg class="icon {{ extra }}" aria-hidden="true" focusable="false"><use href="#icon-{{ name }}"></use></svg>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#e9eaec">
+    <title>NeatNest — A calmer place for your files</title>
+    <link rel="icon" href="{{ asset_url('images/bluebird-nest-logo.png') }}" type="image/png">
+    <link rel="stylesheet" href="{{ asset_url('css/main.css') }}">
+    <script src="{{ asset_url('js/main.js') }}" defer></script>
+    <script src="{{ asset_url('js/preview.js') }}" defer></script>
+</head>
+<body data-scanned="{{ 'true' if scanned else 'false' }}" data-open-organizer="{{ 'true' if scanned or error or organization_error else 'false' }}">
+    {% include '_icons.html' %}
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="app-shell">
+        <header class="topbar">
+            <a class="brand" href="{{ url_for('index') }}" aria-label="NeatNest home"><span class="brand-logo" aria-hidden="true"><img src="{{ asset_url('images/bluebird-nest-logo.png') }}" alt=""></span><span>NeatNest</span></a>
+            <div class="topbar-tools">
+                <label class="search-field" for="file-search">{{ icon('search') }}<input id="file-search" type="search" placeholder="Search your files..." autocomplete="off"><kbd>/</kbd></label>
+                <button class="profile-button" type="button" data-settings aria-label="Open your profile and preferences">{{ icon('user-round') }}</button>
+            </div>
+        </header>
+
+        <main id="main-content">
+            <div id="home" class="dashboard">
+                <aside class="sidebar" aria-label="Your overview">
+                    <section class="panel welcome-card" aria-labelledby="greeting-name">
+                        <div class="clock" role="img" aria-label="Your local time">
+                            <span class="clock-tick tick-12"></span><span class="clock-tick tick-3"></span><span class="clock-tick tick-6"></span><span class="clock-tick tick-9"></span>
+                            <span class="clock-hand hour-hand"></span><span class="clock-hand minute-hand"></span><span class="clock-hand second-hand"></span><span class="clock-pin"></span>
+                        </div>
+                        <div class="welcome-copy">
+                            <p class="greeting" id="greeting">Good evening,</p>
+                            <h2 id="greeting-name" data-user-name>User</h2>
+                            <p class="welcome-description">A cleaner file system leads to a calmer mind.</p>
+                        </div>
+                        <div class="ready-note"><span class="sparkle-badge">{{ icon('sparkles') }}</span><div><strong>{{ 'Looking good already' if scanned else 'Ready to organize' }}</strong><p>{{ 'A little clarity goes a long way.' if scanned else "Let's make your files feel at home." }}</p></div></div>
+                    </section>
+
+                    <section class="panel summary-card" aria-labelledby="summary-heading">
+                        <div class="card-heading"><h2 id="summary-heading">{{ icon('file-text') }}Scan summary</h2><span class="small-badge" id="last-scan">{{ 'Just scanned' if scanned else 'No scans yet' }}</span></div>
+                        <dl class="summary-list">
+                            <div>{{ icon('files') }}<dt>Total files found</dt><dd>{{ '{:,}'.format(files|length) if scanned else '—' }}</dd></div>
+                            <div>{{ icon('sparkles') }}<dt>Suggestions ready</dt><dd>{{ '{:,}'.format(suggestions|length) if suggestions else '—' }}</dd></div>
+                            <div>{{ icon('layout-grid') }}<dt>File types</dt><dd>{{ files|map(attribute='extension')|map('lower')|unique|list|length if scanned else '—' }}</dd></div>
+                        </dl>
+                        <p class="summary-footnote">{{ icon('shield-check') }}Your files stay on your device.</p>
+                    </section>
+
+                </aside>
+
+                <section class="panel hero" aria-labelledby="hero-heading">
+                    <div class="hero-copy">
+                        <h1 id="hero-heading">NeatNest<span class="title-dot">.</span></h1>
+                        <p class="hero-subtitle">Your local file organizer</p>
+                        <p class="hero-description" id="hero-description">Find. Sort. Keep it tidy.<br>All on your device.</p>
+                        <a class="primary-button" href="#organize" data-organize>{{ icon('folder') }}<span>Start organizing</span>{{ icon('arrow-right') }}</a>
+                    </div>
+                    <div class="hero-art hero-art--chatbot" aria-hidden="true"><object id="hero-animation" data="{{ url_for('static', filename='images/live-chatbot.svg') }}" type="image/svg+xml" width="952" height="784" tabindex="-1" aria-hidden="true"></object></div>
+                    <div class="hero-footer"><span class="hero-footer-note">Less clutter. More space to think.</span></div>
+                </section>
+            </div>
+
+            <section class="panel organizer" id="organize" aria-labelledby="folder-heading">
+                <div class="organizer-header"><div class="section-title"><span class="section-icon">{{ icon('folder-open') }}</span><div><p class="eyebrow">A FRESH START</p><h2 id="folder-heading">A little room for everything.</h2><p class="section-description">Choose a folder. See what belongs where.</p></div></div><span class="small-badge">{{ icon('monitor') }}Local workspace</span></div>
+                <form action="{{ url_for('index') }}#organize" method="post" id="scan-form">
+                    <label for="folder-path">Windows folder path</label>
+                    <div class="input-row"><div class="path-input">{{ icon('folder') }}<input id="folder-path" name="folder_path" type="text" value="{{ folder_path }}" placeholder="C:\Users\YourName\Downloads" aria-describedby="path-help scan-note{% if error %} folder-error{% endif %}" {% if error %}aria-invalid="true"{% endif %} autocomplete="off" spellcheck="false" required></div><button class="primary-button" type="submit" data-loading-label="Scanning folder…">{{ icon('scan-line') }}<span>Scan Folder</span>{{ icon('arrow-right') }}</button></div>
+                    <p id="path-help" class="helper">Paste the full path of the folder you want to explore.</p>
+                    {% if error %}<p id="folder-error" class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ error }}</span></p>{% endif %}
+                    <p id="scan-note" class="scan-note">{{ icon('shield-check') }}Read-only scan. Only immediate files are listed; subfolders and links are skipped. Your files stay unchanged.</p>
+                </form>
+
+                <div class="results" id="results" aria-labelledby="results-heading">
+                    {% for message in get_flashed_messages(category_filter=['organization_error']) %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ message }}</span></p>{% endfor %}
+                    {% if organization_error %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ organization_error }}</span></p>{% endif %}
+                    {% if organization_report %}
+                    <div class="organization-report" aria-labelledby="organization-report-heading">
+                        <h3 id="organization-report-heading">Organization results</h3>
+                        {% if organization_report.error %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ organization_report.error }}</span></p>{% else %}
+                        <p class="suggestion-note" role="status">{{ icon('check') }}{{ organization_report.moved|length }} of {{ organization_report.selected_count }} selected files organized.</p>
+                        {% if organization_report.moved %}<ul>{% for file in organization_report.moved %}<li>{{ file.name }} &rarr; {{ file.destination }}</li>{% endfor %}</ul>{% endif %}
+                        {% if organization_report.failed %}<p class="helper">{{ organization_report.failed|length }} files could not be moved. Request suggestions again to retry.</p><ul>{% for file in organization_report.failed %}<li>{{ file.name }}: {{ file.reason }}</li>{% endfor %}</ul>{% endif %}
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    <div class="results-header"><div><h2 id="results-heading">Your files{% if scanned %}<span class="count-badge">{{ files|length }}</span>{% endif %}</h2><p class="section-description">{% if scanned %}{{ files|length }} {{ 'file' if files|length == 1 else 'files' }} in this folder. Subfolders are not scanned.{% else %}A clearer view of what belongs where.{% endif %}</p></div>
+                    {% if files %}<form class="suggestion-actions" action="{{ url_for('index') }}#results" method="post" id="suggest-form"><input type="hidden" name="folder_path" value="{{ folder_path }}"><button class="secondary-button" type="submit" name="action" value="suggest" data-loading-label="Thinking locally…">{{ icon('sparkles') }}<span>{{ 'Refresh Suggestions' if suggestions else 'Suggest Organization' }}</span></button></form>{% endif %}</div>
+                    {% if files %}
+                    <p class="helper ai-helper">{{ icon('sparkles') }}Local AI uses filenames and extensions only. {% if plan_id %}Choose Organize Selected to apply the plan.{% else %}Your files stay unchanged.{% endif %}</p>
+                    {% if suggestion_error %}<p class="error-message suggestion-error" role="alert">{{ icon('circle-alert') }}<span>{{ suggestion_error }}</span></p>{% endif %}
+                    {% if suggestions %}<p class="suggestion-note">{{ icon('check') }}Categories are ready. Select files below, then choose Organize Selected to move them.</p>{% endif %}
+                    {% include '_organization_preview.html' %}
+                    {% if preview and plan_id %}<details class="scan-details"><summary>Scanned file details</summary>{% endif %}
+                    <div class="file-list"><table class="file-table{% if suggestions %} has-suggestions{% endif %}" aria-label="Immediate files in the selected folder"><thead><tr><th scope="col">Filename</th><th scope="col">Extension</th><th scope="col">Size</th>{% if suggestions %}<th scope="col">Suggested category</th>{% endif %}</tr></thead><tbody>
+                    {% for file in files %}<tr data-file-row><th scope="row" class="file-name"><span class="cell-label" aria-hidden="true">Filename</span><span class="cell-value">{{ icon('file-text') }}<span data-file-name>{{ file.name }}</span></span></th><td><span class="cell-label" aria-hidden="true">Extension</span><span class="cell-value extension-badge">{{ file.extension }}</span></td><td class="file-size"><span class="cell-label" aria-hidden="true">Size</span><span class="cell-value">{{ file.size }}</span></td>{% if suggestions %}<td><span class="cell-label" aria-hidden="true">Suggested category</span><span class="cell-value category-badge">{{ suggestions[file.name] }}</span></td>{% endif %}</tr>{% endfor %}
+                    </tbody></table></div>
+                    {% if preview and plan_id %}</details>{% endif %}
+                    {% else %}<div class="empty-state"><span class="empty-icon">{{ icon('folder-open') }}</span>{% if scanned %}<h3>No regular files found</h3><p>This folder is empty or contains only subfolders or links. Try another folder to see its files.</p>{% else %}<h3>No files scanned yet</h3><p>Choose a folder above, then select Scan Folder to see its immediate files.</p>{% endif %}</div>{% endif %}
+                    <p class="search-status" id="search-status" role="status" aria-live="polite"></p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-heading">
+        <div class="dialog-header"><div><p class="eyebrow">MAKE YOURSELF AT HOME</p><h2 id="settings-heading">Your little workspace</h2></div><button class="round-button" type="button" id="close-settings" aria-label="Close settings">{{ icon('x') }}</button></div>
+        <form id="preferences-form"><label for="display-name">What should we call you?</label><input id="display-name" type="text" maxlength="32" placeholder="User" autocomplete="nickname"><div class="settings-note">{{ icon('shield-check') }}<p>Preferences are saved in this browser. Smart sort uses the local Ollama model configured when you start NeatNest.</p></div><button class="primary-button" type="submit">{{ icon('check') }}Save preferences</button></form>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
