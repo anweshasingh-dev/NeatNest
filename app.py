@@ -1,22 +1,39 @@
 import os
 import secrets
+from datetime import timedelta
 from pathlib import Path
 import stat
 
 from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask.sessions import SecureCookieSessionInterface
 
+from journal import JournalError, OperationJournal
 from ollama_client import SuggestionError, suggest_organization
 from organization import PreviewError, build_organization_preview
-from organizer import OrganizationError, OrganizationStore, organize_selected
+from organizer import OrganizationError, OrganizationStore, organize_selected, undo_organization
 
 app = Flask(__name__)
 app.config.update(
-    SECRET_KEY=secrets.token_hex(32),
+    SECRET_KEY=None,
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Strict",
     TEMPLATES_AUTO_RELOAD=True,
 )
 organization_store = OrganizationStore()
+default_data_directory = Path(os.environ.get("LOCALAPPDATA", app.instance_path)) / "NeatNest"
+data_directory = Path(os.environ.get("NEATNEST_DATA_DIR", str(default_data_directory)))
+operation_journal = OperationJournal(data_directory / "operations.sqlite3")
+
+
+class PersistentSessionInterface(SecureCookieSessionInterface):
+    def open_session(self, app, request):
+        if app.secret_key is None:
+            app.secret_key = operation_journal.session_secret()
+        return super().open_session(app, request)
+
+
+app.session_interface = PersistentSessionInterface()
 
 
 @app.context_processor
@@ -80,9 +97,9 @@ def index(result_id=None):
 
     if result_id:
         try:
-            organization_report = organization_store.get_result(result_id, session.get("organizer_id"))
+            organization_report = operation_journal.get_result(result_id, session.get("organizer_id"))
             folder_path = organization_report["folder"]
-        except OrganizationError as failure:
+        except JournalError as failure:
             organization_error = str(failure)
 
     if request.method == "POST" or organization_report:
@@ -113,16 +130,24 @@ def index(result_id=None):
         else:
             try:
                 preview = build_organization_preview(folder_path.strip(), files, suggestions)
+                session.permanent = True
                 owner = session.setdefault("organizer_id", secrets.token_urlsafe(32))
                 plan_id = organization_store.save_plan(preview, owner)
             except (PreviewError, OrganizationError) as failure:
                 preview_error = str(failure)
+
+    try:
+        recent_operations = operation_journal.recent(session.get("organizer_id"))
+    except JournalError as failure:
+        recent_operations = []
+        organization_error = str(failure)
 
     return render_template(
         "index.html", folder_path=folder_path, files=files, scanned=scanned, error=error,
         suggestions=suggestions, suggestion_error=suggestion_error,
         preview=preview, preview_error=preview_error, plan_id=plan_id,
         organization_report=organization_report, organization_error=organization_error,
+        recent_operations=recent_operations,
     )
 
 
@@ -134,12 +159,35 @@ def organize():
     except OrganizationError as failure:
         flash(str(failure), "organization_error")
         return redirect(url_for("index", _anchor="results"), code=303)
+    receipt = None
     try:
-        report = organize_selected(plan, request.form.getlist("selected_files"))
-    except OrganizationError as failure:
-        report = {"folder": plan["folder"], "moved": [], "failed": [], "error": str(failure)}
-    receipt = organization_store.save_result(report, owner)
+        names = request.form.getlist("selected_files")
+        receipt = operation_journal.begin(plan, names, owner)
+        try:
+            organize_selected(plan, names, journal=operation_journal, operation_id=receipt)
+        except OrganizationError as failure:
+            operation_journal.finish(receipt, error=str(failure))
+        else:
+            operation_journal.finish(receipt)
+    except JournalError as failure:
+        flash(str(failure), "organization_error")
+        if receipt is None:
+            return redirect(url_for("index", _anchor="results"), code=303)
     return redirect(url_for("organization_result", result_id=receipt, _anchor="results"), code=303)
+
+
+@app.post("/organization/<result_id>/undo")
+def undo(result_id):
+    try:
+        record = operation_journal.claim_undo(result_id, session.get("organizer_id"))
+        try:
+            undo_organization(record, operation_journal)
+        except OrganizationError as failure:
+            flash(str(failure), "organization_error")
+            operation_journal.finish_undo(result_id)
+    except JournalError as failure:
+        flash(str(failure), "organization_error")
+    return redirect(url_for("organization_result", result_id=result_id, _anchor="results"), code=303)
 
 
 if __name__ == "__main__":

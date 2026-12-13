@@ -13,7 +13,7 @@
     <script src="{{ asset_url('js/main.js') }}" defer></script>
     <script src="{{ asset_url('js/preview.js') }}" defer></script>
 </head>
-<body data-scanned="{{ 'true' if scanned else 'false' }}" data-open-organizer="{{ 'true' if scanned or error or organization_error else 'false' }}">
+<body data-scanned="{{ 'true' if scanned else 'false' }}" data-open-organizer="{{ 'true' if scanned or error or organization_error or recent_operations else 'false' }}">
     {% include '_icons.html' %}
     <a class="skip-link" href="#main-content">Skip to content</a>
     <div class="app-shell">
@@ -79,14 +79,13 @@
                     {% for message in get_flashed_messages(category_filter=['organization_error']) %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ message }}</span></p>{% endfor %}
                     {% if organization_error %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ organization_error }}</span></p>{% endif %}
                     {% if organization_report %}
-                    <div class="organization-report" aria-labelledby="organization-report-heading">
-                        <h3 id="organization-report-heading">Organization results</h3>
-                        {% if organization_report.error %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ organization_report.error }}</span></p>{% else %}
-                        <p class="suggestion-note" role="status">{{ icon('check') }}{{ organization_report.moved|length }} of {{ organization_report.selected_count }} selected files organized.</p>
-                        {% if organization_report.moved %}<ul>{% for file in organization_report.moved %}<li>{{ file.name }} &rarr; {{ file.destination }}</li>{% endfor %}</ul>{% endif %}
-                        {% if organization_report.failed %}<p class="helper">{{ organization_report.failed|length }} files could not be moved. Request suggestions again to retry.</p><ul>{% for file in organization_report.failed %}<li>{{ file.name }}: {{ file.reason }}</li>{% endfor %}</ul>{% endif %}
-                        {% endif %}
-                    </div>
+                    {% include '_organization_result.html' %}
+                    {% endif %}
+                    {% if recent_operations %}
+                    <details class="operation-history" {% if not organization_report %}open{% endif %}>
+                        <summary>Recent organizations</summary>
+                        <ul>{% for operation in recent_operations %}<li><a href="{{ url_for('organization_result', result_id=operation.id, _anchor='results') }}">{{ operation.folder }}</a><span class="helper">{{ operation.created }} &middot; {{ 'Undo attempted' if operation.undo_attempted else ('Interrupted' if operation.interrupted else operation.state|capitalize) }}</span></li>{% endfor %}</ul>
+                    </details>
                     {% endif %}
                     <div class="results-header"><div><h2 id="results-heading">Your files{% if scanned %}<span class="count-badge">{{ files|length }}</span>{% endif %}</h2><p class="section-description">{% if scanned %}{{ files|length }} {{ 'file' if files|length == 1 else 'files' }} in this folder. Subfolders are not scanned.{% else %}A clearer view of what belongs where.{% endif %}</p></div>
                     {% if files %}<form class="suggestion-actions" action="{{ url_for('index') }}#results" method="post" id="suggest-form"><input type="hidden" name="folder_path" value="{{ folder_path }}"><button class="secondary-button" type="submit" name="action" value="suggest" data-loading-label="Thinking locally…">{{ icon('sparkles') }}<span>{{ 'Refresh Suggestions' if suggestions else 'Suggest Organization' }}</span></button></form>{% endif %}</div>

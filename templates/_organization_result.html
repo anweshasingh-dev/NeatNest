@@ -1,0 +1,23 @@
+<div class="organization-report" aria-labelledby="organization-report-heading">
+    <h3 id="organization-report-heading">Organization results</h3>
+    <p class="helper">{{ organization_report.created }}</p>
+    {% if organization_report.error %}<p class="error-message" role="alert">{{ icon('circle-alert') }}<span>{{ organization_report.error }}</span></p>{% endif %}
+    <p class="suggestion-note" role="status">{{ icon('check') }}{{ organization_report.moved|length }} of {{ organization_report.selected_count }} selected files organized.</p>
+    {% if organization_report.moved %}<ul>{% for file in organization_report.moved %}<li>{{ file.name }} &rarr; {{ file.destination }}</li>{% endfor %}</ul>{% endif %}
+    {% if organization_report.failed %}<p class="helper">{{ organization_report.failed|length }} files were not organized.</p><ul>{% for file in organization_report.failed %}<li>{{ file.name }}: {{ file.reason }}</li>{% endfor %}</ul>{% endif %}
+    {% if organization_report.interrupted %}<p class="helper" role="status">This operation was interrupted. Undo organization checks the recorded files and restores those that can safely be returned.</p>{% elif organization_report.state == 'organizing' %}<p class="helper" role="status">Organization is in progress. Refresh this receipt to see the latest results.</p>{% endif %}
+    {% if organization_report.pending %}<p class="helper">{{ organization_report.pending|length }} recorded moves have not been confirmed.</p>{% endif %}
+    {% if organization_report.undo_attempted %}
+    <h4>Undo results</h4>
+    <p class="suggestion-note" role="status">{{ organization_report.restored|length }} {{ 'file' if organization_report.restored|length == 1 else 'files' }} restored to their original folder.</p>
+    {% if organization_report.restored %}<ul>{% for file in organization_report.restored %}<li>{{ file.name }} restored</li>{% endfor %}</ul>{% endif %}
+    {% if organization_report.undo_failed %}<p class="helper">{{ organization_report.undo_failed|length }} {{ 'file' if organization_report.undo_failed|length == 1 else 'files' }} could not be restored.</p><ul>{% for file in organization_report.undo_failed %}<li>{{ file.name }}: {{ file.reason }}</li>{% endfor %}</ul>{% endif %}
+    {% if organization_report.state == 'undoing' and not organization_report.interrupted %}<p class="helper" role="status">Undo is in progress. Refresh this receipt to see the latest results.</p>{% endif %}
+    {% endif %}
+    {% if organization_report.can_undo %}
+    <form action="{{ url_for('undo', result_id=organization_report.id) }}" method="post" class="undo-actions">
+        <p class="helper" id="undo-help">Restore files to their original paths. Changed files and occupied paths are skipped. No files are overwritten. Empty category folders are kept.</p>
+        <button class="secondary-button" type="submit" aria-describedby="undo-help" data-loading-label="Restoring files..."><span>Undo organization</span></button>
+    </form>
+    {% endif %}
+</div>

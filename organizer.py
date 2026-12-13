@@ -146,7 +146,7 @@ def _check_files(plan, rows):
     return folder
 
 
-def organize_selected(plan, selected_names):
+def organize_selected(plan, selected_names, journal=None, operation_id=None):
     """Move only selected, unchanged sources; never replace a destination.
 
     Windows os.rename fails atomically if a destination exists. We intentionally
@@ -179,6 +179,9 @@ def organize_selected(plan, selected_names):
                     category.mkdir(exist_ok=True)
                     with _lock_directory(category):
                         _check_files(plan, [row])
+                        if journal is not None:
+                            journal.checkpoint(operation_id, row["name"], category_identity=_directory_identity(category))
+                            _check_files(plan, [row])
                         os.rename(folder / row["name"], category / row["name"])
                     report["moved"].append({"name": row["name"], "destination": row["destination"]})
                 except FileExistsError:
@@ -187,6 +190,84 @@ def organize_selected(plan, selected_names):
                     report["failed"].append({"name": row["name"], "reason": "Access denied or file in use. Close the file and try again."})
                 except (OSError, PreviewError, OrganizationError, ValueError):
                     report["failed"].append({"name": row["name"], "reason": "The source or destination changed, or the file could not be moved. Scan again to retry."})
+                if journal is not None:
+                    if report["failed"] and report["failed"][-1]["name"] == row["name"]:
+                        journal.checkpoint(operation_id, row["name"], "failed", report["failed"][-1]["reason"])
+                    else:
+                        journal.checkpoint(operation_id, row["name"], "moved")
         return report
     except (OSError, PreviewError, ValueError, RuntimeError):
         raise OrganizationError(CHANGED_PLAN) from None
+
+
+UNDO_CHANGED = "The file or its folder changed after organization. It was not restored."
+UNDO_CONFLICT = "The original path is occupied. No file was overwritten."
+
+
+def _restore_file(record, row, journal):
+    folder = _check_root({**record, "identity": tuple(record["identity"])})
+    name, category = row["name"], row["category"]
+    if not _safe_filename(name) or category not in CATEGORIES or row["destination"] != f"{category}/{name}":
+        raise OrganizationError(UNDO_CHANGED)
+    original = folder / name
+    source = folder / category / name
+    identity = tuple(row["identity"])
+    # A crash after rename but before its checkpoint can be reconciled without
+    # moving anything twice. lstat never follows a file link.
+    try:
+        original_metadata = original.lstat()
+    except FileNotFoundError:
+        original_metadata = None
+    if original_metadata is not None:
+        if (row["state"] in ("pending", "restore_pending") and not _is_link(original_metadata)
+                and stat.S_ISREG(original_metadata.st_mode) and _file_identity(original) == identity):
+            try:
+                source.lstat()
+            except FileNotFoundError:
+                state = "restored" if row["state"] == "restore_pending" else "not_moved"
+                journal.checkpoint(record["id"], name, state, "This file was not moved before the operation stopped.")
+                return
+        raise OrganizationError(UNDO_CONFLICT)
+    with _lock_directory(folder / category):
+        _check_root({**record, "identity": tuple(record["identity"])})
+        if _directory_identity(folder / category) != tuple(row.get("category_identity", ())):
+            raise OrganizationError(UNDO_CHANGED)
+        if _file_identity(source) != identity:
+            raise OrganizationError(UNDO_CHANGED)
+        journal.checkpoint(record["id"], name, "restore_pending", moved=True)
+        # Recheck both names immediately before the Windows no-overwrite rename.
+        try:
+            original.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            raise OrganizationError(UNDO_CONFLICT)
+        if _file_identity(source) != identity:
+            raise OrganizationError(UNDO_CHANGED)
+        os.rename(source, original)
+    journal.checkpoint(record["id"], name, "restored")
+
+
+def undo_organization(record, journal):
+    """Restore a claimed receipt once, preserving conflicts and changed files."""
+    if os.name != "nt":
+        raise OrganizationError("Undo organization is currently supported on Windows only.")
+    rows = [row for row in record["files"] if row["state"] in ("moved", "pending", "restore_pending")]
+    try:
+        folder = Path(record["folder"])
+        with ExitStack() as locks:
+            for directory in [*reversed(folder.parents), folder]:
+                locks.enter_context(_lock_directory(directory))
+            for row in rows:
+                try:
+                    _restore_file(record, row, journal)
+                except FileExistsError:
+                    journal.checkpoint(record["id"], row["name"], "restore_failed", UNDO_CONFLICT)
+                except PermissionError:
+                    journal.checkpoint(record["id"], row["name"], "restore_failed", "Access denied or file in use. The file was not restored.")
+                except (OSError, OrganizationError, ValueError, RuntimeError):
+                    journal.checkpoint(record["id"], row["name"], "restore_failed", UNDO_CHANGED)
+    except (OSError, OrganizationError, ValueError, RuntimeError):
+        for row in rows:
+            journal.checkpoint(record["id"], row["name"], "restore_failed", UNDO_CHANGED)
+    journal.finish_undo(record["id"])

@@ -248,3 +248,13 @@ body.pause-animation *, body.pause-animation *::before, body.pause-animation *::
     .organization-toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
     .organization-toolbar .organize-selected { width: 100%; }
 }
+
+/* Persistent receipts and recovery. */
+.undo-actions { margin-top: 16px; }
+.undo-actions button { margin-top: 10px; }
+.organization-report h4 { margin-top: 18px; }
+.operation-history { margin-bottom: 22px; padding: 16px; border: 1px solid #d1e0ea; border-radius: 14px; }
+.operation-history summary { cursor: pointer; font-size: 13px; }
+.operation-history ul { padding-left: 20px; font-size: 12px; }
+.operation-history li { margin-top: 12px; overflow-wrap: anywhere; }
+.operation-history .helper { display: block; }

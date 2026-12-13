@@ -70,6 +70,14 @@ If the port is already in use, quit the existing Ollama process first. See Ollam
 The selected count and folder totals update as you change the checkboxes. Scanning, generating suggestions, and editing your selection leave files unchanged. Only **Organize Selected** applies the plan.
 
 
+### Undo an organization
+
+After sorting, choose **Undo organization** on the results receipt to return successfully moved files to their original paths. NeatNest checks the original folder, category folders, and each file's identity, size, and modification time. Files that changed, disappeared, or have an occupied original path are skipped and reported individually. Existing files are never overwritten. Empty category folders are kept.
+
+Open **Recent organizations** on the dashboard to revisit the latest 20 receipts. Receipts survive app restarts in the same browser; the browser identity lasts for 30 days of inactivity. Each completed operation permits one undo attempt, including when some files cannot be restored. Clearing browser cookies removes access to that browser's receipts.
+
+NeatNest saves a local SQLite journal before moving files and checkpoints each result. After an interrupted sort or undo, restart the app, open the receipt, and choose **Undo organization** to check the recorded files and resume recovery. No recovery runs automatically.
+
 ### Personalize the dashboard
 
 Select the profile icon in the top bar to edit your display name, then choose **Save preferences**. Your name is saved in this browser. Decorative animations automatically respect your operating system's reduced-motion setting.
@@ -128,13 +136,15 @@ The receipt lists the six completed moves. The remaining file stays visible in t
 - **Contained moves:** Destinations stay inside the scanned folder. Unsafe filename components, traversal paths, links, and junctions are rejected.
 - **No overwrites:** Existing destinations block the plan. Before applying it, NeatNest checks the selected sources and rechecks each path before moving. Windows [rename behavior](https://docs.python.org/3/library/os.html#os.rename) prevents replacement at the final move too.
 - **Explicit selection:** Unselected files stay in place. No extra AI call is made when applying a plan.
-- **Visible failures:** If a move fails partway through, completed moves remain completed and failures are reported individually. There is no automatic rollback; an empty category folder may remain after a failed move.
+- **Visible failures:** If a move fails partway through, completed moves remain completed and failures are reported individually. There is no automatic rollback. Use Undo organization to restore successful moves; an empty category folder may remain.
 
 Automatic sorting supports **Windows**. Scans are non-recursive: subfolders and linked entries are skipped. Suggestions run sequentially in batches of at most **six files**, with a **3,500-character limit on escaped file metadata** used to split batches for long or Unicode filenames. Large folders may take longer because they require multiple local model requests.
 
 If a batch returns malformed or incomplete category data, NeatNest retries its files individually once. Missing or unknown IDs, duplicate JSON fields, unsupported categories, and invalid JSON are rejected. If any file still fails validation, **no partial organization plan is offered**, and the error explains which validation failed. Connection and timeout failures are not retried as individual files.
 
-Plans belong to the browser session that generated them, last for up to 30 minutes, and can be submitted only once. Restarting the app invalidates pending plans and receipts. Refreshing a results receipt does not repeat the moves. Run one app process at a time.
+Plans belong to the browser session that generated them, last for up to 30 minutes, and can be submitted only once. Restarting the app invalidates pending plans. Results and undo records persist locally; refreshing a receipt never repeats file moves. Run one app process at a time.
+
+The journal and browser signing secret are stored in `%LOCALAPPDATA%\NeatNest\operations.sqlite3` on Windows (or the app's `instance/NeatNest/` directory if `LOCALAPPDATA` is unset). The journal contains original folder paths, filenames, file metadata, timestamps, and move/undo results; it contains no file contents and is never sent to Ollama. Receipts remain on disk until the data directory is removed. Set `NEATNEST_DATA_DIR` before launching to choose another data directory. Keep this directory in place to retain receipt access after restarts.
 
 ## Configuration
 
@@ -164,6 +174,7 @@ Python's default discovery also works with `python -B -m unittest`. The suite us
 | `testing/test_ollama_client.py` | Local API requests, privacy, and category validation |
 | `testing/test_organization.py` | Destination generation, containment, and unchanged filesystem checks |
 | `testing/test_organizer.py` | Actual moves, conflicts, stale plans, browser binding, and repeat submissions |
+| `testing/test_undo.py` | Persistent receipts, browser isolation, safe restore, conflicts, concurrent undo, and interrupted-operation recovery |
 | `testing/test_preview.cjs` | Individual selection, select-all, live totals, and button state |
 
 With Node.js installed, the Python suite also runs the JavaScript selection tests. Run them separately with:
@@ -180,6 +191,7 @@ Real symbolic-link and Windows junction checks run when permitted by the operati
 NeatNest/
 ├── app.py                         # Flask routes, scans, and page rendering
 ├── ollama_client.py               # Local AI requests and response validation
+├── journal.py                     # Persistent receipts and write-ahead move records
 ├── organization.py                # Read-only preview and path validation
 ├── organizer.py                   # Temporary plans and selected-file moves
 ├── requirements.txt
@@ -197,7 +209,9 @@ NeatNest/
 | Ollama unavailable or model missing | Start your local Ollama server and confirm the configured model is downloaded. |
 | Invalid AI suggestions | NeatNest automatically retries a malformed batch as individual files. If it still fails, check the specific reason in the message and try fresh suggestions. Partial or invalid results are never applied. |
 | Destination already exists | Review the existing category folder and resolve the conflict before generating a fresh plan. NeatNest will not overwrite it. |
-| Plan expired or already used | Scan again and request new suggestions. Restarting the app also clears old plans. |
+| Plan expired or already used | Scan again and request new suggestions. Restarting clears pending plans; previous results remain in Recent organizations. |
+| Undo skipped a file | Review the reason on the receipt. Changed files and occupied original paths need manual attention; completed undo attempts cannot be submitted again. |
+| Interrupted organization or undo | Restart the app, open its receipt from Recent organizations, and choose Undo organization to recover recorded files. |
 | File locked or access denied | Close apps using that file, check folder permissions, and generate a fresh plan to retry. |
 | Zero files after sorting | This is expected if every file moved into category subfolders; the scanner lists immediate files only. |
 | Old layout still visible | Refresh the page and keep only one NeatNest server running. Templates reload automatically, and CSS/JS URLs change when their files change. |

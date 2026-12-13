@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 import app as neatnest
+from journal import OperationJournal
 
 
 class TemporaryFolderTestCase(unittest.TestCase):
@@ -21,6 +22,12 @@ class TemporaryFolderTestCase(unittest.TestCase):
         )
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        journal = patch.object(neatnest, "operation_journal", OperationJournal(self.root / "data" / "operations.sqlite3"))
+        journal.start()
+        self.addCleanup(journal.stop)
+        configuration = patch.dict(neatnest.app.config, SECRET_KEY="neatnest-test-session-key", TESTING=True)
+        configuration.start()
+        self.addCleanup(configuration.stop)
         self.folder = self.root / "selected folder"
         self.folder.mkdir()
 
